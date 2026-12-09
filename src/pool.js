@@ -12,6 +12,8 @@ import { fork } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { HEAVY_TOOLS, SPAWN_HEADROOM, memoryHeadroom, mb } from './memory.js';
+
 const START_TIMEOUT_MS = 20_000;
 const IDLE_MS = 15 * 60_000;
 
@@ -74,7 +76,10 @@ export class RigbyPool {
         NODE_PATH: path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules'),
       },
       stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
-      execArgv: [],
+      // Cap the child's JS heap so an oversized render fails inside the child instead of the OS
+      // killing the whole container (Render free: 512 MB, where a full-res sheet of a 2.3 MB
+      // character wanted ~1.2 GB). The gateway reports the failure and respawns on the next call.
+      execArgv: [`--max-old-space-size=${Number(process.env.NODE_MAX_OLD_SPACE_MB ?? 384)}`],
     });
     const entry = { child, folder, stdout: '', seq: 0, pending: new Map(), busy: Promise.resolve(), lastUsed: Date.now(), queue: [] };
     child.stdout.setEncoding('utf8');
@@ -107,7 +112,15 @@ export class RigbyPool {
     });
     child.on('exit', (code, signal) => {
       this.log(`[rigby:${path.basename(folder)}] exited code=${code} signal=${signal}`);
-      for (const [, waiter] of entry.pending) waiter({ error: { code: -32603, message: 'Rigby2D server exited' } });
+      const how = signal ?? `code ${code}`;
+      for (const [, waiter] of entry.pending) {
+        waiter({
+          error: {
+            code: -32603,
+            message: `Rigby2D stopped while running that call (${how}). A heavy render probably ran out of memory: retry with fewer animations, a lower fps or scale, and a smaller max_width. The next call restarts the project automatically.`,
+          },
+        });
+      }
       entry.pending.clear();
       this.servers.delete(folder);
     });
@@ -137,6 +150,9 @@ export class RigbyPool {
     let entry = this.servers.get(folder);
     if (entry && entry.child.exitCode === null) return entry;
     if (entry) this.servers.delete(folder);
+    if (this.servers.size === 0 && memoryHeadroom() < SPAWN_HEADROOM) {
+      throw new Error(`not enough memory to start Rigby2D (${mb(memoryHeadroom())} free, ${mb(SPAWN_HEADROOM)} needed): retry in a moment`);
+    }
     // Render free has 512 MB: keep at most MAX_SERVERS Rigby2D processes, dropping the idlest.
     if (this.servers.size >= this.maxServers) {
       const [oldestFolder, oldest] = [...this.servers.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)[0] ?? [];
@@ -155,6 +171,11 @@ export class RigbyPool {
 
   /** JSON-RPC request/response against the child rooted at `folder`. Requests are serialised;
    * notifications are written straight through. */
+  /** True when the call is a tool the gateway serialises and guards for memory. */
+  static isHeavy(message) {
+    return message.method === 'tools/call' && HEAVY_TOOLS.has(message.params?.name);
+  }
+
   async request(folder, message) {
     const entry = await this.#entry(folder);
     entry.lastUsed = Date.now();

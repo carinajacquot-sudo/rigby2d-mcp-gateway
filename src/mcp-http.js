@@ -14,6 +14,7 @@
 
 import crypto from 'node:crypto';
 
+import { HEAVY_HEADROOM, HeavySlot, memoryHeadroom, mb } from './memory.js';
 import { HttpError } from './store.js';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -62,6 +63,7 @@ export class McpSessions {
 /** Builds the /mcp router. `deps`: { store, pool, sessions, log }. */
 export function mcpRouter(deps) {
   const { store, pool, sessions, log } = deps;
+  const heavy = new HeavySlot();
   const json = (res, status, body, headers = {}) => {
     res.status(status).type('application/json').set(headers).send(JSON.stringify(body));
   };
@@ -140,7 +142,29 @@ export function mcpRouter(deps) {
 
     // Requests.
     const target = session?.folder ?? folder;
-    const response = await pool.request(target, body);
+    let response;
+    if (pool.constructor.isHeavy(body)) {
+      // One heavy tool at a time, and only with room for it: on Render free a sprite sheet can take
+      // several hundred MB and an OOM kill would look like a dead service to the agent.
+      if (memoryHeadroom() < HEAVY_HEADROOM) {
+        return json(
+          res,
+          503,
+          {
+            jsonrpc: '2.0',
+            id: body.id,
+            error: {
+              code: -32603,
+              message: `${body.params.name} needs more free memory (${mb(memoryHeadroom())} free, ${mb(HEAVY_HEADROOM)} needed for heavy tools). Retry in a few seconds, or render fewer or shorter animations.`,
+            },
+          },
+          { 'Retry-After': '15' },
+        );
+      }
+      response = await heavy.run(() => pool.request(target, body));
+    } else {
+      response = await pool.request(target, body);
+    }
 
     const headers = {};
     if (body.method === 'initialize' && response?.result && !session) {

@@ -27,6 +27,7 @@ import { McpSessions, mcpRouter } from './mcp-http.js';
 import { Store, HttpError } from './store.js';
 import { TokenStore } from './tokens.js';
 import { extractZip, mergeWorkFile, readWorkFile } from './merge.js';
+import { HEAVY_TOOLS, memoryHeadroom, memoryLimit, memoryUsed, mb } from './memory.js';
 import { zip } from '../vendor/rigby2d/src/editor/zip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +139,7 @@ app.get('/health', wrap(async (req, res) => {
     projects_dir: PROJECTS_DIR,
     projects: projects.map((p) => p.project),
     running_servers: rigby,
+    memory: { used: mb(memoryUsed()), limit: mb(memoryLimit()), headroom: mb(memoryHeadroom()) },
     now: new Date().toISOString(),
     limits: {
       upload_mb: MAX_UPLOAD_MB,
@@ -260,7 +262,9 @@ api.get('/status', wrap((req, res) => {
     })),
     sessions: sessions.sessions?.size ?? 0,
     tokens: tokens.list(),
-    memory_mb: Math.round(process.memoryUsage().rss / 1048576),
+    memory: { used: mb(memoryUsed()), limit: mb(memoryLimit()), headroom: mb(memoryHeadroom()) },
+    heavy_tools: [...HEAVY_TOOLS],
+    rss_mb: Math.round(process.memoryUsage().rss / 1048576),
     load: os.loadavg().map((n) => Math.round(n * 100) / 100),
   });
 }));
@@ -395,6 +399,10 @@ app.use((err, req, res, next) => {
   }
   if (err?.type === 'entity.parse.failed') {
     res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
+    return;
+  }
+  if (/memory|ENOMEM/i.test(String(err?.message ?? ''))) {
+    res.status(503).set('Retry-After', '20').json({ error: 'out of memory', message: String(err.message) });
     return;
   }
   log(`[http] ${err?.stack ?? err}`);
