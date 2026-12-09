@@ -1,0 +1,23 @@
+{
+  "name": "rigby2d-mcp-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Streamable HTTP MCP gateway in front of the official Rigby2D stdio MCP server (61 tools), with a token-protected project store.",
+  "license": "MIT",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "smoke": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "pyodide": "^0.28.0",
+    "unzipper": "^0.12.3"
+  }
+}

@@ -1,0 +1,22 @@
+# Render Blueprint: Rigby2D MCP gateway (free plan, Node runtime).
+services:
+  - type: web
+    name: rigby2d-mcp-gateway
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 20.20.2
+      - key: AUTH_TOKENS
+        sync: false          # set in the dashboard: "agent:<token>"
+      - key: PUBLIC_BASE_URL
+        sync: false          # https://rigby2d-mcp-gateway.onrender.com
+      - key: MAX_UPLOAD_MB
+        value: 80
+      - key: TOKEN_TTL_DAYS
+        value: 0             # 0 = tokens never expire
