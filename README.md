@@ -118,3 +118,10 @@ The loop is explicit, and it keeps the agent on real files:
 ## Licence
 
 Gateway: MIT. `vendor/rigby2d` is Rigby2D, MIT OR Apache-2.0 (see `vendor/rigby2d/LICENSE-*`).
+
+## Deploying with the Render API (script)
+
+```bash
+RENDER_API_KEY=rnd_... node scripts/deploy-render.mjs
+# creates/updates the free web service, sets AUTH_TOKENS, deploys, waits, then runs the smoke test
+```
