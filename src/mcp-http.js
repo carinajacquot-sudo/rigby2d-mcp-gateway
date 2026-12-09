@@ -77,7 +77,13 @@ export function mcpRouter(deps) {
     if (!raw) {
       throw new HttpError(400, "Missing project. Add Mcp-Param: project=<name> (header), or ?project=<name> on the URL. GET /projects lists the names.");
     }
-    const slug = String(raw).trim().replace(/[^a-zA-Z0-9._-]/g, '');
+    // keep dots and dashes, drop separators: a path like /var/data/projects/hero becomes "hero"
+    const slug = String(raw)
+      .trim()
+      .split(/[\\/]/)
+      .filter(Boolean)
+      .pop()
+      ?.replace(/[^a-zA-Z0-9._-]/g, '') ?? '';
     if (!slug) throw new HttpError(400, `invalid project '${raw}'`);
     return { slug, folder: store.ensureProject(slug) };
   };
