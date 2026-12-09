@@ -119,6 +119,13 @@ The loop is explicit, and it keeps the agent on real files:
 
 Gateway: MIT. `vendor/rigby2d` is Rigby2D, MIT OR Apache-2.0 (see `vendor/rigby2d/LICENSE-*`).
 
+## Live instance
+
+- MCP endpoint: `https://rigby2d-mcp-gateway.onrender.com/mcp`
+- Health: `https://rigby2d-mcp-gateway.onrender.com/health`
+- Service: Render free, Node 20, Frankfurt (see `LIVRAISON.md` for the token and the client config)
+- Smoke test against production: `TOKEN=… node test/smoke.mjs https://rigby2d-mcp-gateway.onrender.com $TOKEN hero test/fixture-nila.rigby`
+
 ## Deploying with the Render API (script)
 
 ```bash
